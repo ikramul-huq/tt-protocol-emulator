@@ -3,7 +3,7 @@
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, FallingEdge
 
 
 @cocotb.test()
@@ -34,6 +34,7 @@ async def test_project(dut):
 
     # The following assersion is just an example of how to check the output values.
     # Change it to match the actual expected output of your module:
+    await FallingEdge(dut.clk)  # let the register settle
     assert dut.uo_out.value == 50
 
     # Keep testing the module by changing the input values, waiting for
