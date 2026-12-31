@@ -1,0 +1,10 @@
+; UART transmitter, 8N1, LSB first.
+; Config: OUT base = SET base = side-set base = TX pin, out_count 1.
+;         clkdiv = f_clk / (8 * baud).  Host pushes one byte per FIFO word.
+.program uart_tx
+.side_set 1 opt
+    pull       side 1 [7]   ; stop bit / idle high, wait for data
+    set x, 7   side 0 [7]   ; start bit
+bitloop:
+    out pins, 1             ; one data bit
+    jmp x-- bitloop   [6]   ; 8 cycles per bit

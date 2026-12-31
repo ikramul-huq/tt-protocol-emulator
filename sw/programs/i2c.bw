@@ -1,0 +1,38 @@
+; I2C controller (100/400 kHz), compatible with the RP2040 PIO i2c example.
+; SDA = pin n, SCL = pin n+1, both open-drain: PADCTL OE-invert set for both
+; pins and output value 0, so PINDIRS 1 = released (high), 0 = pulled low.
+; Config: OUT base = SDA (count 1), SET base = SDA (count 2), side-set (pindirs)
+;         = SCL, IN base = SDA, JMP pin = SDA, autopull 16 shift left,
+;         autopush 8 shift left. clkdiv = f_clk / (32 * f_scl).
+;
+; TX word (host writes value << 16):
+;   | 15:10 instr count | 9 final | 8:1 data | 0 NAK |
+; Instr count > 0: the next N+1 FIFO words are raw instructions (<< 16),
+; used for START / STOP / repeated START sequences.
+.program i2c
+.side_set 1 opt pindirs
+do_nack:
+    jmp y-- entry_point        ; NAK was expected: continue
+    irq wait 0 rel             ; unexpected NAK: stop and ask the host
+do_byte:
+    set x, 7                   ; 8 bits
+bitloop:
+    out pindirs, 1         [7] ; write data (all ones when reading)
+    nop             side 1 [2] ; SCL rising edge
+    wait 1 pin, 1          [4] ; clock stretching
+    in pins, 1             [7] ; sample read data mid-pulse
+    jmp x-- bitloop side 0 [7] ; SCL falling edge
+    out pindirs, 1         [7] ; ACK slot (we drive ACK on reads)
+    nop             side 1 [7] ; SCL rising edge
+    wait 1 pin, 1          [7] ; clock stretching
+    jmp pin do_nack side 0 [2] ; SDA high = NAK
+public entry_point:
+.wrap_target
+    out x, 6                   ; instruction count
+    out y, 1                   ; NAK-ignore (final) bit
+    jmp !x do_byte             ; 0 -> data record
+    out null, 32               ; discard the rest of this word
+do_exec:
+    out exec, 16               ; run one instruction per FIFO word
+    jmp x-- do_exec
+.wrap

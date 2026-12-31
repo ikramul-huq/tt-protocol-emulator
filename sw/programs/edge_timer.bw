@@ -1,0 +1,10 @@
+; Timestamp every edge on IN pin 0 (logic analyser / auto-baud / pulse width).
+; Config: IN base = pin to watch, autopush threshold 32.
+; Each RX FIFO word is the 32-bit TIMER value at an edge (rising, falling, ...).
+.program edge_timer
+.wrap_target
+    wait 1 pin 0
+    in timer, 32
+    wait 0 pin 0
+    in timer, 32
+.wrap

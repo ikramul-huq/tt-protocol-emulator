@@ -1,42 +1,64 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/formal/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# BitWeaver: a reprogrammable protocol emulator ASIC
 
-- [Read the documentation for project](docs/info.md)
+Entry for the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/),
+built on Tiny Tapeout (IHP 130 nm CMOS5L, 8x4 tiles).
+
+BitWeaver has four bit-banging processors ("lanes") with a PIO-compatible
+instruction set plus additions for real protocol work:
+
+- **Hardware CRC on the bit stream**, any width and any polynomial (USB CRC5/16, Ethernet CRC32, CAN CRC15, ...)
+- **Edge timestamping** with a 32-bit TIMER operand (sniffing, pulse width, auto-baud)
+- **Relocatable programs**: each lane runs a 32-word window of a shared 64-word memory
+- **Open-drain pads** through PINDIRS + PADCTL inversion (I2C, 1-Wire, SMBus)
+- **Host-forced instructions**, 8 shared IRQ flags, fractional clock dividers, 4-deep FIFOs per lane
+
+Protocols are programs. UART, SPI and I2C ship as examples, and new protocols
+can be added after fabrication without changing the silicon.
+
+| Document | |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Architecture, ISA, register map, pin map |
+| [docs/verification.md](docs/verification.md) | Verification approach and results |
+| [docs/info.md](docs/info.md) | Tiny Tapeout datasheet page |
+
+## Repository layout
+
+```
+src/            RTL (Verilog-2005)
+  project.v       top level: register bus, IMEM, pins, IRQs
+  pe_lane.v       one lane (the processor)
+  pe_fifo.v       4 x 32 FIFO
+  pe_spi_host.v   SPI host port
+sw/bitweaver/   software
+  asm.py          assembler (pioasm-like syntax)
+  driver.py       host driver (CPython and MicroPython)
+  model.py        cycle-accurate reference model / emulator
+sw/programs/    protocol programs (.bw)
+test/           cocotb tests: directed (test.py) + random lockstep (test_random.py)
+formal/         SymbiYosys proofs
+```
+
+## Quick start
+
+```sh
+pip install -r test/requirements.txt
+cd test && make                        # directed + random lockstep tests (Icarus)
+cd ../formal && sby -f fifo.sby && sby -f lane.sby
+PYTHONPATH=sw python -m bitweaver.asm sw/programs/i2c.bw
+```
+
+## Use of AI tools
+
+The competition asks entrants to describe their AI use. The first version of
+the architecture, RTL, assembler, reference model, tests, proofs and
+documentation was written with Claude (Anthropic) in a guided session. All
+results claimed here come from the tests and proofs in this repository, which
+anyone can re-run.
 
 ## What is Tiny Tapeout?
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
-
-To learn more and get started, visit https://tinytapeout.com.
-
-## Set up your Verilog project
-
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
-
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+Tiny Tapeout is an educational project that makes it easier and cheaper than
+ever to get digital and analog designs manufactured on a real chip. See
+https://tinytapeout.com.

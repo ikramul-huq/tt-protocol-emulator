@@ -1,0 +1,16 @@
+; UART receiver, 8N1, LSB first. Received byte appears in RX FIFO bits [31:24].
+; Config: IN base = RX pin, JMP pin = RX pin, clkdiv = f_clk / (8 * baud).
+; A framing error raises IRQ 4 (relative to the lane) and resynchronises.
+.program uart_rx
+start:
+    wait 0 pin 0            ; wait for start bit
+    set x, 7          [10]  ; skip to the middle of data bit 0
+bitloop:
+    in pins, 1
+    jmp x-- bitloop   [6]
+    jmp pin good_stop       ; stop bit must be high
+    irq 4 rel               ; framing error
+    wait 1 pin 0            ; wait for line idle
+    jmp start
+good_stop:
+    push

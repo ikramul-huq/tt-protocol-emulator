@@ -1,0 +1,10 @@
+; SPI controller, mode 0 (CPOL=0, CPHA=0), MSB first, 8-bit frames.
+; Config: OUT base = MOSI (count 1), IN base = MISO, side-set = SCK,
+;         SET base = CS (count 1, driven by the host with forced SET),
+;         autopull + autopush, threshold 8, shift left.
+;         Host writes byte << 24; reads byte from bits [7:0].
+;         SCK frequency = f_clk / (4 * clkdiv).
+.program spi_mode0
+.side_set 1
+    out pins, 1   side 0 [1]   ; shift MOSI while SCK low
+    in  pins, 1   side 1 [1]   ; sample MISO on rising edge

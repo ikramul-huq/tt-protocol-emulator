@@ -1,11 +1,11 @@
 # Tiny Tapeout project information
 project:
-  title:        "Programmable Protocol Emulator"      # Project title
+  title:        "BitWeaver: Programmable Protocol Emulator"      # Project title
   author:       "Ikramul Huq"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Reprogrammable bit-banging engine for UART, SPI, I2C and new protocols after fabrication"      # One line description of what your project does
+  description:  "4-lane PIO-style bit-banging engine with CRC unit and timestamping: UART, SPI, I2C and new protocols after fabrication"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
@@ -18,39 +18,42 @@ project:
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
+    - "pe_lane.v"
+    - "pe_fifo.v"
+    - "pe_spi_host.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "A[0]"
-  ui[1]: "A[1]"
-  ui[2]: "A[2]"
-  ui[3]: "A[3]"
-  ui[4]: "A[4]"
-  ui[5]: "A[5]"
-  ui[6]: "A[6]"
-  ui[7]: "A[7]"
+  ui[0]: "GPIO8 in"
+  ui[1]: "GPIO9 in"
+  ui[2]: "GPIO10 in"
+  ui[3]: "GPIO11 in"
+  ui[4]: "GPIO12 in"
+  ui[5]: "HOST_SCK"
+  ui[6]: "HOST_CS_N"
+  ui[7]: "HOST_MOSI"
 
   # Outputs
-  uo[0]: "SUM[0]"
-  uo[1]: "SUM[1]"
-  uo[2]: "SUM[2]"
-  uo[3]: "SUM[3]"
-  uo[4]: "SUM[4]"
-  uo[5]: "SUM[5]"
-  uo[6]: "SUM[6]"
-  uo[7]: "SUM[7]"
+  uo[0]: "GPIO8 out"
+  uo[1]: "GPIO9 out"
+  uo[2]: "GPIO10 out"
+  uo[3]: "GPIO11 out"
+  uo[4]: "GPIO12 out"
+  uo[5]: "GPIO13 out"
+  uo[6]: "HOST_IRQ"
+  uo[7]: "HOST_MISO"
 
   # Bidirectional pins
-  uio[0]: "B[0]"
-  uio[1]: "B[1]"
-  uio[2]: "B[2]"
-  uio[3]: "B[3]"
-  uio[4]: "B[4]"
-  uio[5]: "B[5]"
-  uio[6]: "B[6]"
-  uio[7]: "B[7]"
+  uio[0]: "GPIO0"
+  uio[1]: "GPIO1"
+  uio[2]: "GPIO2"
+  uio[3]: "GPIO3"
+  uio[4]: "GPIO4"
+  uio[5]: "GPIO5"
+  uio[6]: "GPIO6"
+  uio[7]: "GPIO7"
 
 # Do not change!
 yaml_version: 6

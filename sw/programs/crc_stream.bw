@@ -1,0 +1,6 @@
+; Hardware CRC over a byte stream (any width / polynomial).
+; Config: autopull threshold 8, shift right (LSB first), crc_mode = 1 (OUT).
+; Seed with a forced "mov crc, !null" (all ones) or "mov crc, null";
+; read the result with forced "mov isr, crc" + "push" (or "mov isr, !crc").
+.program crc_stream
+    out null, 1

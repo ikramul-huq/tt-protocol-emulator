@@ -1,0 +1,19 @@
+[tasks]
+prove
+bmc
+
+[options]
+prove: mode prove
+prove: depth 4
+bmc: mode bmc
+bmc: depth 24
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal pe_lane.v
+prep -top pe_lane
+
+[files]
+../src/pe_lane.v

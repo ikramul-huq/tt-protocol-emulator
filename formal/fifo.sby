@@ -1,0 +1,16 @@
+[tasks]
+prove
+
+[options]
+mode prove
+depth 8
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal pe_fifo.v
+prep -top pe_fifo
+
+[files]
+../src/pe_fifo.v

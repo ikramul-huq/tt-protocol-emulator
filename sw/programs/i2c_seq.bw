@@ -1,0 +1,10 @@
+; Table of single instructions the host sends through the i2c lane's FIFO
+; (OUT EXEC) to make START / STOP / repeated-START conditions.
+; Not run as a program. Pin dirs are open-drain: 1 = released (high).
+; bit0 = SDA, bit1 = SCL (SET base = SDA, count 2), side-set = SCL pindir.
+.program i2c_seq
+.side_set 1 opt pindirs
+    set pindirs, 0 side 0 [7]  ; 0: SCL low,  SDA low
+    set pindirs, 1 side 0 [7]  ; 1: SCL low,  SDA high
+    set pindirs, 0 side 1 [7]  ; 2: SCL high, SDA low
+    set pindirs, 1 side 1 [7]  ; 3: SCL high, SDA high
