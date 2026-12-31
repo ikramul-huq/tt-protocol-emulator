@@ -48,9 +48,14 @@ module tt_um_ikramul_huq_protoemu (
   // GPIO input synchronisers
   // ------------------------------------------------------------------
   reg [15:0] pins_s1, pins_s2;
-  always @(posedge clk) begin
-    pins_s1 <= {3'b000, ui_in[4:0], uio_in};
-    pins_s2 <= pins_s1;
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      pins_s1 <= 16'h0;
+      pins_s2 <= 16'h0;
+    end else begin
+      pins_s1 <= {3'b000, ui_in[4:0], uio_in};
+      pins_s2 <= pins_s1;
+    end
   end
   wire [15:0] pins_in = pins_s2;
 
@@ -104,7 +109,14 @@ module tt_um_ikramul_huq_protoemu (
   reg  [31:0] cfg_poly   [0:3];
   reg  [5:0]  cfg_base   [0:3];
 
-  reg  [15:0] imem [0:63];
+  reg  [1023:0] imem;     // 64 x 16-bit instruction words, word i = imem[16*i +: 16]
+  wire [15:0]   imem_w [0:63];
+  genvar gi;
+  generate
+    for (gi = 0; gi < 64; gi = gi + 1) begin : g_imem
+      assign imem_w[gi] = imem[16 * gi +: 16];
+    end
+  endgenerate
 
   wire wr_ctrl   = wr_en && (wr_addr == 7'h00);
   wire wr_irq    = wr_en && (wr_addr == 7'h02);
@@ -183,7 +195,7 @@ module tt_um_ikramul_huq_protoemu (
           .host_exec_wr   (host_exec),
           .host_exec_instr(wr_data[15:0]),
           .pc_o           (l_pc[g]),
-          .imem_rdata     (imem[fetch_addr]),
+          .imem_rdata     (imem_w[fetch_addr]),
           .pins_in        (pins_in),
           .pin_we         (l_pin_we[g]),
           .pin_val        (l_pin_val[g]),
@@ -206,7 +218,7 @@ module tt_um_ikramul_huq_protoemu (
       );
 
       // per-lane config registers
-      always @(posedge clk) begin
+      always @(posedge clk or posedge rst) begin
         if (rst) begin
           cfg_clkdiv[g] <= 32'h0001_0000;              // divide by 1
           cfg_exec[g]   <= {22'd0, 5'd31, 5'd0};       // wrap 0..31
@@ -249,7 +261,7 @@ module tt_um_ikramul_huq_protoemu (
     end
   end
 
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
       lane_en    <= 4'h0;
       irq_flags  <= 8'h0;
@@ -273,9 +285,10 @@ module tt_um_ikramul_huq_protoemu (
     end
   end
 
-  // instruction memory (no reset: loaded by the host before lanes are enabled)
-  always @(posedge clk) begin
-    if (wr_en && wr_addr[6]) imem[wr_addr[5:0]] <= wr_data[15:0];
+  // instruction memory (reset to 0 so every flop uses its reset pin, not a tie cell)
+  always @(posedge clk or posedge rst) begin
+    if (rst)                      imem <= 1024'd0;
+    else if (wr_en && wr_addr[6]) imem[{wr_addr[5:0], 4'b0000} +: 16] <= wr_data[15:0];
   end
 
   // ------------------------------------------------------------------
@@ -285,7 +298,7 @@ module tt_um_ikramul_huq_protoemu (
   always @* begin
     rd_data = 32'h0;
     if (rd_addr[6]) begin
-      rd_data = {16'h0, imem[rd_addr[5:0]]};
+      rd_data = {16'h0, imem_w[rd_addr[5:0]]};
     end else if (rd_addr[6:5] == 2'b01) begin
       case (rd_addr[2:0])
         3'd0: rd_data = cfg_clkdiv[rl];

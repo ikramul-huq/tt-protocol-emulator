@@ -39,7 +39,7 @@ module pe_spi_host (
   reg [2:0] sck_s;
   reg [1:0] csn_s;
   reg [1:0] mosi_s;
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
       sck_s  <= 3'b000;
       csn_s  <= 2'b11;
@@ -69,10 +69,12 @@ module pe_spi_host (
 
   wire [31:0] sh_in_n = {sh_in[30:0], mosi_s[1]};
 
-  always @(posedge clk) begin
-    wr_en <= 1'b0;
-    rd_en <= 1'b0;
-    if (rst || csn) begin
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      wr_en     <= 1'b0;
+      rd_en     <= 1'b0;
+      wr_addr   <= 7'd0;
+      wr_data   <= 32'd0;
       in_cmd    <= 1'b1;
       rw        <= 1'b0;
       addr      <= 7'd0;
@@ -82,10 +84,19 @@ module pe_spi_host (
       skip_fall <= 1'b0;
       load_rd   <= 1'b0;
       pop_pend  <= 1'b0;
-      if (rst) begin
-        wr_addr <= 7'd0;
-        wr_data <= 32'd0;
-      end
+    end else begin
+    wr_en <= 1'b0;
+    rd_en <= 1'b0;
+    if (csn) begin
+      in_cmd    <= 1'b1;
+      rw        <= 1'b0;
+      addr      <= 7'd0;
+      bitcnt    <= 5'd0;
+      sh_in     <= 32'd0;
+      sh_out    <= 32'd0;
+      skip_fall <= 1'b0;
+      load_rd   <= 1'b0;
+      pop_pend  <= 1'b0;
     end else begin
       load_rd <= 1'b0;
       if (load_rd) begin
@@ -123,6 +134,7 @@ module pe_spi_host (
         if (skip_fall) skip_fall <= 1'b0;
         else           sh_out    <= {sh_out[30:0], 1'b0};
       end
+    end
     end
   end
 

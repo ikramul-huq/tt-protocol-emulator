@@ -35,8 +35,11 @@ module pe_fifo (
                  (rptr[1:0] == 2'd1) ? mem1 :
                  (rptr[1:0] == 2'd2) ? mem2 : mem3;
 
-  always @(posedge clk) begin
-    if (rst || clear) begin
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      wptr <= 3'd0;
+      rptr <= 3'd0;
+    end else if (clear) begin
       wptr <= 3'd0;
       rptr <= 3'd0;
     end else begin
@@ -45,9 +48,15 @@ module pe_fifo (
     end
   end
 
-  // storage has no reset (saves area); contents are only visible when valid
-  always @(posedge clk) begin
-    if (do_push) begin
+  // storage is reset too: every flop then uses the reset pin of the IHP
+  // flip-flop instead of a tie cell, which eases placement
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      mem0 <= 32'd0;
+      mem1 <= 32'd0;
+      mem2 <= 32'd0;
+      mem3 <= 32'd0;
+    end else if (do_push) begin
       case (wptr[1:0])
         2'd0: mem0 <= wdata;
         2'd1: mem1 <= wdata;

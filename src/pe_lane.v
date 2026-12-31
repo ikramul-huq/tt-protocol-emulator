@@ -528,7 +528,7 @@ module pe_lane #(
   // ------------------------------------------------------------------
   // Sequential
   // ------------------------------------------------------------------
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
       pc          <= 5'd0;
       x           <= 32'd0;
