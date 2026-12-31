@@ -87,7 +87,8 @@ class Lockstep:
         while True:
             await FallingEdge(self.env.dut.clk)
             await ReadOnly()
-            if self.started and not self.errors:
+            # reset is asynchronous: once asserted the RTL is already cleared
+            if self.started and not self.errors and not v(self.top.rst):
                 self._compare()
                 for L in range(4):
                     lane = self.top.g_lane[L].u_lane
@@ -95,9 +96,8 @@ class Lockstep:
                         self.stats["ops"][v(lane.instr) >> 13] += 1
             ui, uio, wr, rd = self._sample()
             if v(self.top.rst):
-                self.model = Chip()
-                self.model.s2 = self.model.s1
-                self.model.s1 = ((ui & 0x1F) << 8) | uio
+                self.model = Chip()          # pin synchronisers are reset too
+                self.model.s1 = self.model.s2 = 0
                 self.started = False
             else:
                 self.model.step(ui, uio, wr, rd)
