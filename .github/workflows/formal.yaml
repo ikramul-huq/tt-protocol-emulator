@@ -1,0 +1,22 @@
+name: formal
+on: [push, workflow_dispatch]
+jobs:
+  formal:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install YoWASP Yosys/SBY and z3
+        run: |
+          pip install yowasp-yosys z3-solver
+          mkdir -p $HOME/bin
+          for t in yosys yosys-smtbmc yosys-witness sby; do ln -sf $(which yowasp-$t) $HOME/bin/$t; done
+          echo "$HOME/bin" >> $GITHUB_PATH
+      - name: Prove FIFO
+        run: cd formal && sby -f fifo.sby
+      - name: Prove / BMC lane
+        run: cd formal && sby -f lane.sby
