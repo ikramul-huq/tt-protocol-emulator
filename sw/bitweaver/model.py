@@ -36,7 +36,7 @@ def _bitrev32(v):
 
 
 class Fifo:
-    DEPTH = 4
+    DEPTH = 2
 
     def __init__(self):
         self.q = []
@@ -117,7 +117,7 @@ class Chip:
     def read_reg(self, addr):
         """Value the RTL read mux returns for addr (no side effects)."""
         if addr & 0x40:
-            return self.imem[addr & 63]
+            return 0                      # IMEM is write-only
         if (addr & 0x60) == 0x20:
             ln = self.lanes[(addr >> 3) & 3]
             k = addr & 7
@@ -155,7 +155,8 @@ class Chip:
             return ln.host_instr
         if ln.exec_pend:
             return ln.exec_instr
-        return self.imem[(ln.base + ln.pc) & 63]
+        # banked window: lane i sees banks i and i+1 (16 words each)
+        return self.imem[(16 * ln.id + ((ln.base + ln.pc) & 31)) & 63]
 
     # ------------------------------------------------------------------
     def step(self, ui_in=0, uio_in=0, wr=None, rd=None):
@@ -266,7 +267,7 @@ class Chip:
                 ln.host_pend = True
                 ln.host_instr = d & 0xFFFF
             elif k == 5:
-                ln.base = d & 63
+                ln.base = d & 31
             elif k == 7:
                 ln.crcpoly = d
         elif a == 0x00:

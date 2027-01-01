@@ -10,9 +10,9 @@ instruction set plus additions for real protocol work:
 
 - **Hardware CRC on the bit stream**, any width and any polynomial (USB CRC5/16, Ethernet CRC32, CAN CRC15, ...)
 - **Edge timestamping** with a 32-bit TIMER operand (sniffing, pulse width, auto-baud)
-- **Relocatable programs**: each lane runs a 32-word window of a shared 64-word memory
+- **Relocatable programs**: each lane runs a 32-word window (its own bank + its neighbour's) of a 64-word memory
 - **Open-drain pads** through PINDIRS + PADCTL inversion (I2C, 1-Wire, SMBus)
-- **Host-forced instructions**, 8 shared IRQ flags, fractional clock dividers, 4-deep FIFOs per lane
+- **Host-forced instructions**, 8 shared IRQ flags, fractional clock dividers, 2-deep FIFOs per lane
 
 Protocols are programs. UART, SPI and I2C ship as examples, and new protocols
 can be added after fabrication without changing the silicon.

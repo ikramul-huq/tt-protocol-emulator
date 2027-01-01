@@ -1,9 +1,9 @@
 ## How it works
 
 BitWeaver is a reprogrammable protocol emulator. Four small bit-banging
-processors ("lanes") run programs from a shared 64 x 16-bit instruction memory.
+processors ("lanes") run programs from a 64 x 16-bit instruction memory (4 banks).
 Each lane has a clock divider (16.8 fractional), X/Y scratch registers, 32-bit
-input/output shift registers with auto-push/pull, a 4-word TX and RX FIFO to
+input/output shift registers with auto-push/pull, a 2-word TX and RX FIFO to
 the host, side-set and delay fields for cycle-exact pin timing, and a
 **bit-serial CRC unit** (any width, any polynomial) that taps the shifted bits.
 A 32-bit TIMER can be sampled to timestamp edges.

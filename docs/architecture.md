@@ -36,7 +36,7 @@ additions target things that PIO users usually work around in software:
 |---|---|
 | **Per-lane CRC unit** (`IN CRC`, `MOV CRC, src`, `MOV dst, CRC`, `crc_mode`) | USB (CRC5/CRC16), Ethernet (CRC32), CAN (CRC15), SD, 1-Wire (CRC8) all need a CRC on the bit stream. The unit taps the bits as they are shifted out (`OUT`) or in (`IN`), so it costs no extra instructions. It works for any width 1..32 and any polynomial (reflected Galois form). |
 | **TIMER source** (`IN TIMER, n`) | A free-running 32-bit cycle counter, so edges can be timestamped: logic-analyser capture, pulse-width measurement, auto-baud detection, protocol sniffing. |
-| **Relocatable programs** (`BASE` register) | Each lane sees a 32-word window starting at `BASE` in the 64-word memory. Jump targets are relative, so the same binary can be loaded anywhere without relocation. Two lanes can share one copy of a program. |
+| **Relocatable programs in a banked memory** (`BASE` register) | The 64-word memory is 4 banks of 16 words. Lane *n* sees a 32-word window made of bank *n* and bank *n*+1, starting at offset `BASE`. Jump targets are relative, so a program loads anywhere in the window without relocation, and a program longer than 16 words simply spills into the neighbour's bank. Each bank is wired to only two lanes, which keeps the layout routable. |
 | **`WAIT JMPPIN`** | Wait on the lane's JMP pin (as on RP2350). |
 | **PADCTL output/OE inversion** | Open-drain buses (I2C, 1-Wire, SMBus) driven through PINDIRS, as the RP2040 does with GPIO overrides. |
 | **Host-forced instructions** | The host can execute any instruction on any lane (set up X/Y/pins, read CRC, jump), even while the lane is disabled. |
@@ -86,7 +86,7 @@ CS low | CMD = {RW, ADDR[6:0]} | DATA word 0 (32 bit) | DATA word 1 | ... | CS h
 | 0x05 | ID | R | 0x50454D31 ("PEM1") |
 | 0x06 | TIMER | R | free-running cycle counter |
 | 0x07 | DBG | R | [15:0] synchronised GPIO inputs, [19:16] lane stalled this cycle |
-| 0x08+n | TXFn | W | push to lane n TX FIFO (4 deep; dropped if full) |
+| 0x08+n | TXFn | W | push to lane n TX FIFO (2 deep; dropped if full) |
 | 0x0C+n | RXFn | R | pop from lane n RX FIFO (0 if empty) |
 | 0x10 | PADCTL | RW | [13:0] invert GPIO output value, [23:16] invert `uio` output enable |
 | 0x20+8n+0 | CLKDIV | RW | [31:16] integer, [15:8] fraction (1/256). Lane steps every int+frac/256 clocks. int 0 = 65536 |
@@ -94,10 +94,10 @@ CS low | CMD = {RW, ADDR[6:0]} | DATA word 0 (32 bit) | DATA word 1 | ... | CS h
 | 0x20+8n+2 | SHIFTCTRL | RW | [0] autopush, [1] autopull, [2] IN shifts right, [3] OUT shifts right, [8:4] push threshold, [13:9] pull threshold (0 = 32), [15:14] CRC mode (0 off, 1 OUT bits, 2 IN bits) |
 | 0x20+8n+3 | PINCTRL | RW | [3:0] out_base, [8:4] out_count (0..16), [12:9] set_base, [15:13] set_count (0..5), [19:16] side_base, [23:20] in_base |
 | 0x20+8n+4 | INSTR | W/R | write: force-execute instruction; read: current instruction |
-| 0x20+8n+5 | BASE | RW | program window start in IMEM (0..63) |
+| 0x20+8n+5 | BASE | RW | program offset in the lane's 32-word window (0..31) |
 | 0x20+8n+6 | ADDR | R | program counter (relative to BASE) |
 | 0x20+8n+7 | CRCPOLY | RW | reflected polynomial (e.g. 0xEDB88320 CRC-32, 0xA001 CRC-16, 0x14 CRC-5) |
-| 0x40..0x7F | IMEM | RW | instruction memory, 64 x 16 bit |
+| 0x40..0x7F | IMEM | W | instruction memory, 64 x 16 bit, 4 banks of 16 (write-only) |
 
 ## Execution model
 
@@ -112,7 +112,7 @@ Every system clock, a lane's clock divider decides whether the lane takes a
    the delay field loads the delay counter. Delay steps are idle.
 
 Instruction source priority: host-forced instruction, then instruction latched
-by `OUT EXEC` / `MOV EXEC`, then IMEM[BASE + PC]. Forced/latched instructions
+by `OUT EXEC` / `MOV EXEC`, then IMEM[16n + ((BASE + PC) mod 32)] for lane n. Forced/latched instructions
 do not advance the PC unless they jump.
 
 ### Instruction encoding
@@ -159,10 +159,16 @@ that fits the CRC width (e.g. `mov osr, !null` / `out x, 16` / `mov crc, x`
 for 0xFFFF). MSB-first protocols (CAN) use the bit-reversed polynomial and read
 the result bit-reversed (`mov isr, ::crc`).
 
-## Area and timing (pre-layout estimate)
+## Physical design notes (what the layout taught us)
 
-Yosys synthesis with the IHP SG13G2 typical library (CMOS5L uses the same
-cells): about **0.49 mm² of standard cells** (38% flip-flops), within the 8x4 tile
-budget of about 1.0 mm². Target clock: 50 MHz (20 ns, `config.json`).
-The full LibreLane flow in the `gds` GitHub action reports the real utilisation
-and timing.
+The first layouts failed, and each failure changed the design:
+
+| Attempt | Failure | Change |
+|---|---|---|
+| 1 | Cell overlap after clock-tree synthesis (DPL-0033) near ~1,600 tie cells | All flip-flops use the asynchronous reset pin, so the IHP flops need no tie cells |
+| 2 | Cells filled 95% of the die: the default speed-optimised synthesis (DELAY 4) doubled the logic | `SYNTH_STRATEGY` = `AREA 2`: 0.47 mm² instead of 0.97 mm² of cells |
+| 3 | Detailed routing did not converge in 6 hours (53,169 violations) on the 5-metal-layer process | IMEM changed from one shared memory read by 5 ports (a 64-way crossbar) to 4 banks read by 2 lanes each; IMEM made write-only; FIFOs reduced to 2 entries |
+
+Pre-layout estimate after these changes (Yosys, `AREA 2` script, sg13cmos5l cells):
+about 0.41 mm² of cells in a 1.21 mm² core (~34%). Clock: 50 MHz. The `gds`
+workflow reports the real utilisation and timing.

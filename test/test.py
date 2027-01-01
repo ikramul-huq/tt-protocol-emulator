@@ -32,13 +32,13 @@ async def wait_until(env, cond, max_cycles, step=16):
 # --------------------------------------------------------------------------
 @cocotb.test()
 async def test_registers(dut):
-    """ID, IMEM and config registers, PADCTL, FIFO status after reset."""
+    """ID, write-only IMEM, config registers, PADCTL, FIFO status after reset."""
     env, bw = await setup(dut)
     assert await bw.read1(drv.ID) == drv.CHIP_ID
     assert await bw.read1(drv.FSTAT) == 0x0F0F     # all FIFOs empty
     words = [(0x1234 * i + 7) & 0xFFFF for i in range(64)]
     await bw.write(drv.IMEM, words)                  # burst, auto-increment
-    assert await bw.read(drv.IMEM, 64) == words
+    assert await bw.read(drv.IMEM, 4) == [0, 0, 0, 0]   # IMEM is write-only
     await bw.write(drv.lane_reg(2, drv.CLKDIV), 0x0003_8000)
     await bw.write(drv.lane_reg(2, drv.PINCTRL), 0x00AB_CDEF)
     await bw.write(drv.lane_reg(2, drv.CRCPOLY), 0xEDB8_8320)
@@ -49,8 +49,8 @@ async def test_registers(dut):
     assert await bw.read1(drv.PADCTL) == 0x00FF_3FFF
     assert env.uio_oe == 0xFF and (env.uo & 0x3F) == 0x3F   # inverted idle pads
     await bw.write(drv.PADCTL, 0)
-    # TX FIFO: push 5 words into a 4-deep FIFO, the 5th is dropped
-    await bw.write(drv.TXF + 1, [1, 2, 3, 4, 5])     # FIFO port: no increment
+    # TX FIFO: push 3 words into a 2-deep FIFO, the 3rd is dropped
+    await bw.write(drv.TXF + 1, [1, 2, 3])           # FIFO port: no increment
     assert (await bw.read1(drv.FSTAT)) >> 12 & 0xF == 0b0010
 
 
@@ -111,7 +111,7 @@ async def test_uart_loopback(dut):
     await bw.enable(0b11)
     data = bytes(range(0x41, 0x49)) + b"\x00\xff\x55"
     rx = []
-    for chunk in (data[:4], data[4:8], data[8:]):
+    for chunk in [data[i:i + 2] for i in range(0, len(data), 2)]:   # RX FIFO is 2 deep
         await bw.put(0, list(chunk))
         rx += [w >> 24 for w in await bw.get_n(1, len(chunk))]
     assert bytes(rx) == data
@@ -256,13 +256,13 @@ async def test_crc_unit(dut):
 async def test_edge_timer(dut):
     """TIMER timestamps measure pulse widths exactly (auto-baud building block)."""
     env, bw = await setup(dut)
-    await bw.setup_lane(2, load_prog("edge_timer"), base=40,
+    await bw.setup_lane(2, load_prog("edge_timer"), base=0,
                         shift=drv.shiftctrl_value(autopush=True),
                         pins=drv.pinctrl_value(in_base=12))
     await bw.enable(1 << 2)
     widths = [37, 101, 64, 13]
     highs = []
-    for w in widths:                   # RX FIFO is 4 deep: read 2 stamps per pulse
+    for w in widths:                   # RX FIFO is 2 deep: read 2 stamps per pulse
         env.gpio_in |= 1 << 4
         await ClockCycles(dut.clk, w)
         env.gpio_in &= ~(1 << 4)
@@ -281,10 +281,10 @@ async def test_concurrent_protocols(dut):
     i2c = I2cTarget(sda_pin=4, scl_pin=5, addr=0x3C)
     env.models += [mon, spi, i2c]
     i2c.mem[0:3] = b"\xde\xad\x01"
-    await bw.setup_lane(1, load_prog("uart_tx"), base=40, clkdiv=3,
+    await bw.setup_lane(1, load_prog("uart_tx"), base=8, clkdiv=3,
                         pins=drv.pinctrl_value(out_base=13, out_count=1, side_base=13))
     await bw.enable(1 << 1)
-    await spi_setup(bw, 2, 50, 3)
+    await spi_setup(bw, 2, 0, 3)
     await i2c_setup(bw, env, 0, 0, sda=4, div=2)
     msg = b"OK"
     await bw.put(1, list(msg))
@@ -337,7 +337,7 @@ async def test_clock_divider_fractional(dut):
     env, bw = await setup(dut)
     from bitweaver.asm import assemble
     p = assemble(".side_set 1\n nop side 1\n nop side 0")
-    await bw.setup_lane(3, p, base=60, clkdiv=2.25,
+    await bw.setup_lane(3, p, base=0, clkdiv=2.25,
                         pins=drv.pinctrl_value(side_base=8))
     await bw.enable(1 << 3)
     await ClockCycles(dut.clk, 30)

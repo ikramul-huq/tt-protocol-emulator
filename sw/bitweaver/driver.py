@@ -72,15 +72,43 @@ def pinctrl_value(out_base=0, out_count=0, set_base=0, set_count=0,
             ((set_count & 7) << 13) | ((side_base & 15) << 16) | ((in_base & 15) << 20))
 
 
+def imem_addr(lane, offset):
+    """Physical IMEM word address of offset (0..31) in a lane's window.
+
+    IMEM is 4 banks x 16 words; lane n's 32-word window is bank n followed by
+    bank (n+1) mod 4."""
+    return (16 * lane + (offset & 31)) & 63
+
+
+def imem_writes(lane, base, words):
+    """(addr, [words]) bursts that load words at offset base of a lane's window
+    (split where the physical address wraps from 63 to 0)."""
+    out, cur, start = [], [], None
+    for i, w in enumerate(words):
+        a = imem_addr(lane, base + i)
+        if cur and a != start + len(cur):
+            out.append((IMEM + start, cur))
+            cur = []
+        if not cur:
+            start = a
+        cur.append(w)
+    if cur:
+        out.append((IMEM + start, cur))
+    return out
+
+
 def lane_setup_writes(lane, prog, base=0, clkdiv=1.0, shift=None, pins=None,
                       jmp_pin=0, status_sel=0, status_n=0, crc_poly=None):
-    """List of (addr, [words]) writes that load and configure one lane."""
-    w = [(IMEM + base, list(prog.words)),
-         (lane_reg(lane, CLKDIV), [clkdiv_value(clkdiv)]),
-         (lane_reg(lane, EXECCTRL), [prog.exec_ctrl(jmp_pin, status_sel, status_n)]),
-         (lane_reg(lane, SHIFTCTRL), [shift if shift is not None else shiftctrl_value()]),
-         (lane_reg(lane, PINCTRL), [pins if pins is not None else 0]),
-         (lane_reg(lane, BASE), [base])]
+    """List of (addr, [words]) writes that load and configure one lane.
+    base = offset (0..31) of the program in the lane's 32-word window."""
+    if base + len(prog.words) > 32:
+        raise ValueError("program does not fit in the lane window at this base")
+    w = imem_writes(lane, base, list(prog.words)) + [
+        (lane_reg(lane, CLKDIV), [clkdiv_value(clkdiv)]),
+        (lane_reg(lane, EXECCTRL), [prog.exec_ctrl(jmp_pin, status_sel, status_n)]),
+        (lane_reg(lane, SHIFTCTRL), [shift if shift is not None else shiftctrl_value()]),
+        (lane_reg(lane, PINCTRL), [pins if pins is not None else 0]),
+        (lane_reg(lane, BASE), [base])]
     if crc_poly is not None:
         w.append((lane_reg(lane, CRCPOLY), [crc_poly]))
     return w

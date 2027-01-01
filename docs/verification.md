@@ -22,7 +22,7 @@ design, the same tests run unchanged on the gate-level netlist (`make GATES=yes`
 
 | Test | Checks |
 |---|---|
-| `test_registers` | ID, 64-word IMEM burst write/readback, config registers, PADCTL, FIFO full behaviour |
+| `test_registers` | ID, 64-word IMEM burst write (write-only), config registers, PADCTL, FIFO full behaviour |
 | `test_forced_exec_and_pins` | host-forced SET/MOV/OUT, invert and bit-reverse, PINDIRS |
 | `test_uart_tx` | 14-byte message decoded by the UART monitor, no framing errors |
 | `test_uart_loopback` | lane 0 TX -> wire -> lane 1 RX, **fractional divider 2.5**, 11 bytes incl. 0x00/0xFF |
@@ -31,7 +31,7 @@ design, the same tests run unchanged on the gate-level netlist (`make GATES=yes`
 | `test_i2c_controller` | write 3 bytes, write+repeated-START+read 4 bytes with final NAK, STOP, **clock stretching**; NAK from an absent device halts the lane and raises IRQ |
 | `test_crc_unit` | CRC-32 (= `zlib.crc32`), CRC-16/USB (check value 0xB4C8), CRC-5/USB polynomial vs. bit-serial reference |
 | `test_edge_timer` | TIMER timestamps measure 37/101/64/13-cycle pulses exactly |
-| `test_concurrent_protocols` | UART TX + SPI + I2C on three lanes at once, programs at different BASE addresses |
+| `test_concurrent_protocols` | UART TX + SPI + I2C on three lanes at once; the 18-word I2C program spills into lane 1's bank, and lanes 1 and 2 use BASE offsets around it |
 | `test_irq_handshake` | lane-to-lane IRQ wait/set, IRQ WAIT acknowledged by the host |
 | `test_clock_divider_fractional` | divider 2.25 gives exactly 200 periods in 900 clocks |
 

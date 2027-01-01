@@ -5,8 +5,8 @@
  * BitWeaver: a reprogrammable protocol emulator for Tiny Tapeout (IHP CMOS5L).
  *
  *  - 4 lanes (pe_lane), each a tiny bit-banging processor
- *  - 64 x 16-bit shared instruction memory, loaded by the host
- *  - per-lane 4-deep TX and RX FIFOs
+ *  - 64 x 16-bit instruction memory (4 banks of 16), written by the host
+ *  - per-lane 2-deep TX and RX FIFOs
  *  - 8 shared IRQ flags for lane <-> lane and lane <-> host sync
  *  - SPI host port (mode 0) for configuration and data
  *
@@ -107,7 +107,7 @@ module tt_um_ikramul_huq_protoemu (
   reg  [31:0] cfg_shift  [0:3];
   reg  [31:0] cfg_pins   [0:3];
   reg  [31:0] cfg_poly   [0:3];
-  reg  [5:0]  cfg_base   [0:3];
+  reg  [4:0]  cfg_base   [0:3];
 
   reg  [1023:0] imem;     // 64 x 16-bit instruction words, word i = imem[16*i +: 16]
   wire [15:0]   imem_w [0:63];
@@ -153,7 +153,18 @@ module tt_um_ikramul_huq_protoemu (
       wire host_tx_push = wr_en && (wr_addr == (7'h08 + g));
       wire host_rx_pop  = rd_en && (rd_addr == (7'h0C + g));
       wire host_exec    = wr_en && (wr_addr == (7'h24 + 8 * g));
-      wire [5:0] fetch_addr = cfg_base[g] + {1'b0, l_pc[g]};
+      // Banked fetch: IMEM = 4 banks x 16 words. Lane g sees a 32-word window
+      // made of its own bank g and the next bank (g+1) mod 4, starting at
+      // offset BASE. Each bank is read by only two lanes, which keeps the
+      // wiring local (a 64-way crossbar was unroutable on 5 metal layers).
+      localparam integer BLO_I = g;
+      localparam integer BHI_I = (g + 1) % 4;
+      localparam [1:0] BLO = BLO_I[1:0];
+      localparam [1:0] BHI = BHI_I[1:0];
+      wire [4:0]  win_addr = cfg_base[g] + l_pc[g];
+      wire [15:0] bank_lo  = imem_w[{BLO, win_addr[3:0]}];
+      wire [15:0] bank_hi  = imem_w[{BHI, win_addr[3:0]}];
+      wire [15:0] fetch_w  = win_addr[4] ? bank_hi : bank_lo;
 
       pe_fifo u_tx (
           .clk  (clk),
@@ -195,7 +206,7 @@ module tt_um_ikramul_huq_protoemu (
           .host_exec_wr   (host_exec),
           .host_exec_instr(wr_data[15:0]),
           .pc_o           (l_pc[g]),
-          .imem_rdata     (imem_w[fetch_addr]),
+          .imem_rdata     (fetch_w),
           .pins_in        (pins_in),
           .pin_we         (l_pin_we[g]),
           .pin_val        (l_pin_val[g]),
@@ -225,14 +236,14 @@ module tt_um_ikramul_huq_protoemu (
           cfg_shift[g]  <= 32'h0000_000C;              // shift right in/out
           cfg_pins[g]   <= 32'h0;
           cfg_poly[g]   <= 32'h0;
-          cfg_base[g]   <= 6'd0;
+          cfg_base[g]   <= 5'd0;
         end else if (wr_en && wr_addr[6:5] == 2'b01 && wr_addr[4:3] == g) begin
           case (wr_addr[2:0])
             3'd0: cfg_clkdiv[g] <= {wr_data[31:8], 8'h0};
             3'd1: cfg_exec[g]   <= {9'd0, wr_data[22:0]};
             3'd2: cfg_shift[g]  <= {16'd0, wr_data[15:0]};
             3'd3: cfg_pins[g]   <= {8'd0, wr_data[23:0]};
-            3'd5: cfg_base[g]   <= wr_data[5:0];
+            3'd5: cfg_base[g]   <= wr_data[4:0];
             3'd7: cfg_poly[g]   <= wr_data;
             default: ;
           endcase
@@ -298,7 +309,7 @@ module tt_um_ikramul_huq_protoemu (
   always @* begin
     rd_data = 32'h0;
     if (rd_addr[6]) begin
-      rd_data = {16'h0, imem_w[rd_addr[5:0]]};
+      rd_data = 32'h0;              // IMEM is write-only (saves a 64-way read port)
     end else if (rd_addr[6:5] == 2'b01) begin
       case (rd_addr[2:0])
         3'd0: rd_data = cfg_clkdiv[rl];
@@ -306,7 +317,7 @@ module tt_um_ikramul_huq_protoemu (
         3'd2: rd_data = cfg_shift[rl];
         3'd3: rd_data = cfg_pins[rl];
         3'd4: rd_data = {16'h0, l_instr[rl]};
-        3'd5: rd_data = {26'h0, cfg_base[rl]};
+        3'd5: rd_data = {27'h0, cfg_base[rl]};
         3'd6: rd_data = {27'h0, l_pc[rl]};
         default: rd_data = cfg_poly[rl];
       endcase

@@ -2,13 +2,15 @@
  * Copyright (c) 2026 Ikramul Huq
  * SPDX-License-Identifier: Apache-2.0
  *
- * pe_fifo: small synchronous FIFO, 4 entries x 32 bits, single clock.
+ * pe_fifo: small synchronous FIFO, DEPTH (2 or 4) entries x 32 bits.
  * Push when full and pop when empty are ignored (never corrupt state).
  */
 
 `default_nettype none
 
-module pe_fifo (
+module pe_fifo #(
+    parameter DEPTH = 2              // 2 or 4 entries
+) (
     input  wire        clk,
     input  wire        rst,
     input  wire        clear,
@@ -26,14 +28,16 @@ module pe_fifo (
 
   assign level = wptr - rptr;
   assign empty = (level == 3'd0);
-  assign full  = (level == 3'd4);
+  assign full  = (level == DEPTH);
 
   wire do_push = push && !full;
   wire do_pop  = pop && !empty;
 
-  assign rdata = (rptr[1:0] == 2'd0) ? mem0 :
-                 (rptr[1:0] == 2'd1) ? mem1 :
-                 (rptr[1:0] == 2'd2) ? mem2 : mem3;
+  wire [1:0] ri = (DEPTH == 2) ? {1'b0, rptr[0]} : rptr[1:0];
+  wire [1:0] wi = (DEPTH == 2) ? {1'b0, wptr[0]} : wptr[1:0];
+  assign rdata = (ri == 2'd0) ? mem0 :
+                 (ri == 2'd1) ? mem1 :
+                 (ri == 2'd2) ? mem2 : mem3;
 
   always @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -57,7 +61,7 @@ module pe_fifo (
       mem2 <= 32'd0;
       mem3 <= 32'd0;
     end else if (do_push) begin
-      case (wptr[1:0])
+      case (wi)
         2'd0: mem0 <= wdata;
         2'd1: mem1 <= wdata;
         2'd2: mem2 <= wdata;
@@ -71,7 +75,7 @@ module pe_fifo (
   reg f_past_valid = 1'b0;
   always @(posedge clk) f_past_valid <= 1'b1;
   always @(*) if (!f_past_valid) assume (rst);
-  always @(*) if (f_past_valid) assert (level <= 3'd4);
+  always @(*) if (f_past_valid) assert (level <= DEPTH);
   // never pop past the write pointer / overwrite unread data
   always @(*) if (f_past_valid) assert (!(do_pop && empty) && !(do_push && full));
   always @(posedge clk) begin
