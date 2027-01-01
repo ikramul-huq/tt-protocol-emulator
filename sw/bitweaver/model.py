@@ -94,8 +94,11 @@ class Chip:
 
     ID = 0x5045_4D31
 
-    def __init__(self):
-        self.lanes = [Lane(i) for i in range(4)]
+    NLANES = 3   # lanes built in silicon (register map has room for 4)
+
+    def __init__(self, nlanes=None):
+        self.nl = nlanes or self.NLANES
+        self.lanes = [Lane(i) for i in range(self.nl)]
         self.tx = [Fifo() for _ in range(4)]
         self.rx = [Fifo() for _ in range(4)]
         self.imem = [0] * 64
@@ -119,6 +122,8 @@ class Chip:
         if addr & 0x40:
             return 0                      # IMEM is write-only
         if (addr & 0x60) == 0x20:
+            if (addr >> 3) & 3 >= self.nl:
+                return 0                  # absent lane
             ln = self.lanes[(addr >> 3) & 3]
             k = addr & 7
             return [ln.clkdiv, ln.execctrl, ln.shiftctrl, ln.pinctrl,
@@ -155,8 +160,9 @@ class Chip:
             return ln.host_instr
         if ln.exec_pend:
             return ln.exec_instr
-        # banked window: lane i sees banks i and i+1 (16 words each)
-        return self.imem[(16 * ln.id + ((ln.base + ln.pc) & 31)) & 63]
+        # banked window: lane i sees bank i, then bank (i+1) mod NLANES
+        off = (ln.base + ln.pc) & 31
+        return self.imem[16 * ((ln.id + (off >> 4)) % self.nl) + (off & 15)]
 
     # ------------------------------------------------------------------
     def step(self, ui_in=0, uio_in=0, wr=None, rd=None):
@@ -251,8 +257,11 @@ class Chip:
     def _host_write(self, a, d, tx_full_before=None):
         d &= M32
         if a & 0x40:
-            self.imem[a & 63] = d & 0xFFFF
+            if ((a >> 4) & 3) < self.nl:  # banks >= NLANES are not built
+                self.imem[a & 63] = d & 0xFFFF
         elif (a & 0x60) == 0x20:
+            if (a >> 3) & 3 >= self.nl:
+                return
             ln = self.lanes[(a >> 3) & 3]
             k = a & 7
             if k == 0:
@@ -277,7 +286,7 @@ class Chip:
         elif a == 0x10:
             self.out_inv = d & 0x3FFF
             self.oe_inv = (d >> 16) & 0xFF
-        elif 0x08 <= a <= 0x0B:
+        elif 0x08 <= a <= 0x0B and a - 8 < self.nl:
             f = self.tx[a - 8]
             full = tx_full_before[a - 8] if tx_full_before else f.full
             if not full:

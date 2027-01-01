@@ -22,7 +22,7 @@ design, the same tests run unchanged on the gate-level netlist (`make GATES=yes`
 
 | Test | Checks |
 |---|---|
-| `test_registers` | ID, 64-word IMEM burst write (write-only), config registers, PADCTL, FIFO full behaviour |
+| `test_registers` | ID, IMEM burst write (write-only), config registers, PADCTL, FIFO full behaviour |
 | `test_forced_exec_and_pins` | host-forced SET/MOV/OUT, invert and bit-reverse, PINDIRS |
 | `test_uart_tx` | 14-byte message decoded by the UART monitor, no framing errors |
 | `test_uart_loopback` | lane 0 TX -> wire -> lane 1 RX, **fractional divider 2.5**, 11 bytes incl. 0x00/0xFF |
@@ -38,7 +38,7 @@ design, the same tests run unchanged on the gate-level netlist (`make GATES=yes`
 ## 2. Constrained-random lockstep against a reference model
 
 `sw/bitweaver/model.py` is a cycle-accurate Python model of the whole chip
-(4 lanes, FIFOs, IRQs, pins, pad inversion, host bus). It was written from
+(3 lanes, FIFOs, IRQs, pins, pad inversion, host bus). It was written from
 the specification ([architecture.md](architecture.md)). The model also
 serves as a software emulator for developing new protocol programs.
 
@@ -47,7 +47,7 @@ serves as a software emulator for developing new protocol programs.
 1. loads all 64 IMEM words with random instructions (biased so that lanes keep
    making progress: mostly non-blocking PUSH/PULL, few IRQ WAITs, WAITs mostly
    on pins), and random CLKDIV/EXECCTRL/SHIFTCTRL/PINCTRL/BASE/CRCPOLY for
-   all four lanes, PADCTL and HOSTIRQ_EN;
+   all lanes, PADCTL and HOSTIRQ_EN;
 2. enables all lanes and, while they run, keeps the host busy with random
    operations over SPI: TX pushes, RX burst reads, IRQ clear/force, forced
    instructions, restarts, divider resets, FIFO clears, live config and IMEM

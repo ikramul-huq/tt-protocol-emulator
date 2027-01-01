@@ -72,12 +72,16 @@ def pinctrl_value(out_base=0, out_count=0, set_base=0, set_count=0,
             ((set_count & 7) << 13) | ((side_base & 15) << 16) | ((in_base & 15) << 20))
 
 
-def imem_addr(lane, offset):
+NLANES = 3          # lanes built in silicon
+
+
+def imem_addr(lane, offset, nlanes=NLANES):
     """Physical IMEM word address of offset (0..31) in a lane's window.
 
-    IMEM is 4 banks x 16 words; lane n's 32-word window is bank n followed by
-    bank (n+1) mod 4."""
-    return (16 * lane + (offset & 31)) & 63
+    IMEM is NLANES banks x 16 words; lane n's 32-word window is bank n
+    followed by bank (n+1) mod NLANES."""
+    offset &= 31
+    return 16 * ((lane + (offset >> 4)) % nlanes) + (offset & 15)
 
 
 def imem_writes(lane, base, words):

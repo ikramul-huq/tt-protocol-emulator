@@ -1,6 +1,6 @@
 # BitWeaver architecture and ISA reference
 
-BitWeaver is a reprogrammable protocol emulator: four small bit-banging
+BitWeaver is a reprogrammable protocol emulator: three small bit-banging
 processors ("lanes") share an instruction memory, a set of GPIO pins and a
 set of IRQ flags. A host (the RP2350 on the Tiny Tapeout demo board) loads
 programs and exchanges data over an SPI port. New protocols are added after
@@ -36,7 +36,7 @@ additions target things that PIO users usually work around in software:
 |---|---|
 | **Per-lane CRC unit** (`IN CRC`, `MOV CRC, src`, `MOV dst, CRC`, `crc_mode`) | USB (CRC5/CRC16), Ethernet (CRC32), CAN (CRC15), SD, 1-Wire (CRC8) all need a CRC on the bit stream. The unit taps the bits as they are shifted out (`OUT`) or in (`IN`), so it costs no extra instructions. It works for any width 1..32 and any polynomial (reflected Galois form). |
 | **TIMER source** (`IN TIMER, n`) | A free-running 32-bit cycle counter, so edges can be timestamped: logic-analyser capture, pulse-width measurement, auto-baud detection, protocol sniffing. |
-| **Relocatable programs in a banked memory** (`BASE` register) | The 64-word memory is 4 banks of 16 words. Lane *n* sees a 32-word window made of bank *n* and bank *n*+1, starting at offset `BASE`. Jump targets are relative, so a program loads anywhere in the window without relocation, and a program longer than 16 words simply spills into the neighbour's bank. Each bank is wired to only two lanes, which keeps the layout routable. |
+| **Relocatable programs in a banked memory** (`BASE` register) | The 48-word memory is 3 banks of 16 words. Lane *n* sees a 32-word window made of bank *n* and bank (*n*+1) mod 3, starting at offset `BASE`. Jump targets are relative, so a program loads anywhere in the window without relocation, and a program longer than 16 words simply spills into the neighbour's bank. Each bank is wired to only two lanes, which keeps the layout routable. |
 | **`WAIT JMPPIN`** | Wait on the lane's JMP pin (as on RP2350). |
 | **PADCTL output/OE inversion** | Open-drain buses (I2C, 1-Wire, SMBus) driven through PINDIRS, as the RP2040 does with GPIO overrides. |
 | **Host-forced instructions** | The host can execute any instruction on any lane (set up X/Y/pins, read CRC, jump), even while the lane is disabled. |
@@ -97,7 +97,7 @@ CS low | CMD = {RW, ADDR[6:0]} | DATA word 0 (32 bit) | DATA word 1 | ... | CS h
 | 0x20+8n+5 | BASE | RW | program offset in the lane's 32-word window (0..31) |
 | 0x20+8n+6 | ADDR | R | program counter (relative to BASE) |
 | 0x20+8n+7 | CRCPOLY | RW | reflected polynomial (e.g. 0xEDB88320 CRC-32, 0xA001 CRC-16, 0x14 CRC-5) |
-| 0x40..0x7F | IMEM | W | instruction memory, 64 x 16 bit, 4 banks of 16 (write-only) |
+| 0x40..0x6F | IMEM | W | instruction memory, 48 x 16 bit, 3 banks of 16 (write-only; 0x70..0x7F unused) |
 
 ## Execution model
 
@@ -167,8 +167,9 @@ The first layouts failed, and each failure changed the design:
 |---|---|---|
 | 1 | Cell overlap after clock-tree synthesis (DPL-0033) near ~1,600 tie cells | All flip-flops use the asynchronous reset pin, so the IHP flops need no tie cells |
 | 2 | Cells filled 95% of the die: the default speed-optimised synthesis (DELAY 4) doubled the logic | `SYNTH_STRATEGY` = `AREA 2`: 0.47 mm² instead of 0.97 mm² of cells |
-| 3 | Detailed routing did not converge in 6 hours (53,169 violations) on the 5-metal-layer process | IMEM changed from one shared memory read by 5 ports (a 64-way crossbar) to 4 banks read by 2 lanes each; IMEM made write-only; FIFOs reduced to 2 entries |
+| 3 | Detailed routing did not converge in 6 hours (53,169 violations). Global routing showed why: only Metal2-Metal4 carry signals, at 92% / 103% / 63% usage | IMEM changed from one shared memory read by 5 ports (a 64-way crossbar) to banks read by 2 lanes each; IMEM made write-only; FIFOs reduced to 2 entries; lanes reduced from 4 to 3 |
 
 Pre-layout estimate after these changes (Yosys, `AREA 2` script, sg13cmos5l cells):
-about 0.41 mm² of cells in a 1.21 mm² core (~34%). Clock: 50 MHz. The `gds`
+about 0.31 mm² of cells in a 1.21 mm² core (~26%), down from 0.48 mm².
+The register map keeps room for a fourth lane (`NLANES` in `src/project.v`). Clock: 50 MHz. The `gds`
 workflow reports the real utilisation and timing.

@@ -63,7 +63,7 @@ class Lockstep:
                "uio_oe": v(dut.uio_oe), "host_irq": (v(dut.uo_out) >> 6) & 1,
                "irq": v(t.irq_flags)}
         for i, ln in enumerate(m.lanes):
-            L = t.g_lane[i].u_lane
+            L = t.g_lane[i].g_real.u_lane
             for name, mv in (("pc", ln.pc), ("x", ln.x), ("y", ln.y), ("isr", ln.isr),
                              ("osr", ln.osr), ("isr_cnt", ln.isr_cnt),
                              ("osr_cnt", ln.osr_cnt), ("crc", ln.crc),
@@ -73,12 +73,12 @@ class Lockstep:
                 exp[f"L{i}.{name}"] = mv
                 got[f"L{i}.{name}"] = v(getattr(L, name))
             exp[f"L{i}.tx_level"] = m.tx[i].level
-            got[f"L{i}.tx_level"] = v(t.g_lane[i].u_tx.level)
+            got[f"L{i}.tx_level"] = v(t.g_lane[i].g_real.u_tx.level)
             exp[f"L{i}.rx_level"] = m.rx[i].level
-            got[f"L{i}.rx_level"] = v(t.g_lane[i].u_rx.level)
+            got[f"L{i}.rx_level"] = v(t.g_lane[i].g_real.u_rx.level)
             if m.rx[i].level:
                 exp[f"L{i}.rx_head"] = m.rx[i].head()
-                got[f"L{i}.rx_head"] = v(t.rx_rdata[i]) if False else v(t.g_lane[i].u_rx.rdata)
+                got[f"L{i}.rx_head"] = v(t.rx_rdata[i]) if False else v(t.g_lane[i].g_real.u_rx.rdata)
         bad = {k: (hex(exp[k]), hex(got[k])) for k in exp if exp[k] != got[k]}
         if bad:
             self.errors.append((self.cycles, bad))
@@ -90,8 +90,8 @@ class Lockstep:
             # reset is asynchronous: once asserted the RTL is already cleared
             if self.started and not self.errors and not v(self.top.rst):
                 self._compare()
-                for L in range(4):
-                    lane = self.top.g_lane[L].u_lane
+                for L in range(self.model.nl):
+                    lane = self.top.g_lane[L].g_real.u_lane
                     if v(lane.commit):
                         self.stats["ops"][v(lane.instr) >> 13] += 1
             ui, uio, wr, rd = self._sample()

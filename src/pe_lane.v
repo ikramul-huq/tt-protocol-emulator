@@ -5,7 +5,7 @@
  * pe_lane: one programmable "lane" (state machine) of the protocol emulator.
  *
  * A lane executes 16-bit instructions from a 32-word window of the shared
- * 64-word instruction memory (window start = BASE register, so programs are
+ * banked instruction memory (window start = BASE register, so programs are
  * position independent). The ISA is PIO-inspired (JMP/WAIT/IN/OUT/PUSH/PULL/
  * MOV/IRQ/SET with side-set + delay) and adds:
  *   - a per-lane bit-serial CRC unit (any width 1..32, any polynomial),

@@ -4,8 +4,8 @@
  *
  * BitWeaver: a reprogrammable protocol emulator for Tiny Tapeout (IHP CMOS5L).
  *
- *  - 4 lanes (pe_lane), each a tiny bit-banging processor
- *  - 64 x 16-bit instruction memory (4 banks of 16), written by the host
+ *  - 3 lanes (pe_lane), each a tiny bit-banging processor (NLANES)
+ *  - 48 x 16-bit instruction memory (3 banks of 16), written by the host
  *  - per-lane 2-deep TX and RX FIFOs
  *  - 8 shared IRQ flags for lane <-> lane and lane <-> host sync
  *  - SPI host port (mode 0) for configuration and data
@@ -93,6 +93,10 @@ module tt_um_ikramul_huq_protoemu (
   // ------------------------------------------------------------------
   // Global registers
   // ------------------------------------------------------------------
+  // Number of lanes actually built (1..4). Register map and pins are the
+  // same for any value; absent lanes read as idle.
+  localparam integer NLANES = 3;
+
   reg  [3:0]  lane_en;
   reg  [7:0]  irq_flags;
   reg  [11:0] hostirq_en;
@@ -109,7 +113,7 @@ module tt_um_ikramul_huq_protoemu (
   reg  [31:0] cfg_poly   [0:3];
   reg  [4:0]  cfg_base   [0:3];
 
-  reg  [1023:0] imem;     // 64 x 16-bit instruction words, word i = imem[16*i +: 16]
+  reg  [1023:0] imem;     // 16-bit words, word i = imem[16*i +: 16]; banks >= NLANES unused
   wire [15:0]   imem_w [0:63];
   genvar gi;
   generate
@@ -150,15 +154,17 @@ module tt_um_ikramul_huq_protoemu (
   genvar g;
   generate
     for (g = 0; g < 4; g = g + 1) begin : g_lane
+     if (g < NLANES) begin : g_real
       wire host_tx_push = wr_en && (wr_addr == (7'h08 + g));
       wire host_rx_pop  = rd_en && (rd_addr == (7'h0C + g));
       wire host_exec    = wr_en && (wr_addr == (7'h24 + 8 * g));
-      // Banked fetch: IMEM = 4 banks x 16 words. Lane g sees a 32-word window
-      // made of its own bank g and the next bank (g+1) mod 4, starting at
-      // offset BASE. Each bank is read by only two lanes, which keeps the
-      // wiring local (a 64-way crossbar was unroutable on 5 metal layers).
+      // Banked fetch: IMEM = NLANES banks x 16 words. Lane g sees a 32-word
+      // window made of its own bank g and the next bank (g+1) mod NLANES,
+      // starting at offset BASE. Each bank is read by only two lanes, which
+      // keeps the wiring local (a shared crossbar was unroutable on the
+      // three signal layers, Metal2-Metal4).
       localparam integer BLO_I = g;
-      localparam integer BHI_I = (g + 1) % 4;
+      localparam integer BHI_I = (g + 1) % NLANES;
       localparam [1:0] BLO = BLO_I[1:0];
       localparam [1:0] BHI = BHI_I[1:0];
       wire [4:0]  win_addr = cfg_base[g] + l_pc[g];
@@ -249,6 +255,39 @@ module tt_um_ikramul_huq_protoemu (
           endcase
         end
       end
+     end else begin : g_absent
+      // lane slot not implemented: FIFOs read as empty, no pin/IRQ activity
+      assign tx_rdata[g]   = 32'h0;
+      assign tx_empty[g]   = 1'b1;
+      assign tx_full[g]    = 1'b0;
+      assign tx_level[g]   = 3'd0;
+      assign rx_rdata[g]   = 32'h0;
+      assign rx_empty[g]   = 1'b1;
+      assign rx_full[g]    = 1'b0;
+      assign rx_level[g]   = 3'd0;
+      assign l_tx_pop[g]   = 1'b0;
+      assign l_rx_push[g]  = 1'b0;
+      assign l_rx_wdata[g] = 32'h0;
+      assign l_pc[g]       = 5'd0;
+      assign l_pin_we[g]   = 16'h0;
+      assign l_pin_val[g]  = 16'h0;
+      assign l_dir_we[g]   = 16'h0;
+      assign l_dir_val[g]  = 16'h0;
+      assign l_irq_set[g]  = 8'h0;
+      assign l_irq_clr[g]  = 8'h0;
+      assign l_instr[g]    = 16'h0;
+      assign l_stalled[g]  = 1'b0;
+      always @(posedge clk or posedge rst) begin
+        if (rst) begin
+          cfg_clkdiv[g] <= 32'h0;
+          cfg_exec[g]   <= 32'h0;
+          cfg_shift[g]  <= 32'h0;
+          cfg_pins[g]   <= 32'h0;
+          cfg_poly[g]   <= 32'h0;
+          cfg_base[g]   <= 5'd0;
+        end
+      end
+     end
     end
   endgenerate
 
@@ -299,7 +338,8 @@ module tt_um_ikramul_huq_protoemu (
   // instruction memory (reset to 0 so every flop uses its reset pin, not a tie cell)
   always @(posedge clk or posedge rst) begin
     if (rst)                      imem <= 1024'd0;
-    else if (wr_en && wr_addr[6]) imem[{wr_addr[5:0], 4'b0000} +: 16] <= wr_data[15:0];
+    else if (wr_en && wr_addr[6] && {30'd0, wr_addr[5:4]} < NLANES)
+                                  imem[{wr_addr[5:0], 4'b0000} +: 16] <= wr_data[15:0];
   end
 
   // ------------------------------------------------------------------

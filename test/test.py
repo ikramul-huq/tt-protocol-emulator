@@ -123,19 +123,19 @@ async def test_uart_rx_framing_error(dut):
     env, bw = await setup(dut)
     drvr = UartDriver(gpio_bit=2, bit_cycles=16)
     env.models.append(drvr)
-    await bw.setup_lane(3, load_prog("uart_rx"), base=20, clkdiv=2,
+    await bw.setup_lane(2, load_prog("uart_rx"), base=20, clkdiv=2,
                         pins=drv.pinctrl_value(in_base=10), jmp_pin=10)
     await bw.write(drv.HOSTIRQ_EN, 0xFF)
-    await bw.enable(1 << 3)
+    await bw.enable(1 << 2)
     drvr.send(b"\xa5")
     drvr.send(b"\x3c", stop_bit=0)
     drvr.send(b"\x7e")
     await wait_until(env, lambda: not drvr.busy, 5000)
     await ClockCycles(dut.clk, 50)
-    got = [w >> 24 for w in await bw.get_n(3, 2)]
+    got = [w >> 24 for w in await bw.get_n(2, 2)]
     assert got == [0xA5, 0x7E]
     irq = await bw.read1(drv.IRQ)
-    assert irq == 1 << ((4 & 4) | ((4 + 3) & 3)), hex(irq)   # irq 4 rel on lane 3 -> 7
+    assert irq == 1 << ((4 & 4) | ((4 + 2) & 3)), hex(irq)   # irq 4 rel on lane 2 -> 6
     assert (env.uo >> 6) & 1 == 1
     await bw.write(drv.IRQ, irq)                            # W1C
     assert await bw.read1(drv.IRQ) == 0 and (env.uo >> 6) & 1 == 0
@@ -337,9 +337,9 @@ async def test_clock_divider_fractional(dut):
     env, bw = await setup(dut)
     from bitweaver.asm import assemble
     p = assemble(".side_set 1\n nop side 1\n nop side 0")
-    await bw.setup_lane(3, p, base=0, clkdiv=2.25,
+    await bw.setup_lane(2, p, base=0, clkdiv=2.25,
                         pins=drv.pinctrl_value(side_base=8))
-    await bw.enable(1 << 3)
+    await bw.enable(1 << 2)
     await ClockCycles(dut.clk, 30)
     edges, prev = 0, env.uo & 1
     for _ in range(900):

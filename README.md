@@ -5,12 +5,12 @@
 Entry for the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/),
 built on Tiny Tapeout (IHP 130 nm CMOS5L, 8x4 tiles).
 
-BitWeaver has four bit-banging processors ("lanes") with a PIO-compatible
+BitWeaver has three bit-banging processors ("lanes") with a PIO-compatible
 instruction set plus additions for real protocol work:
 
 - **Hardware CRC on the bit stream**, any width and any polynomial (USB CRC5/16, Ethernet CRC32, CAN CRC15, ...)
 - **Edge timestamping** with a 32-bit TIMER operand (sniffing, pulse width, auto-baud)
-- **Relocatable programs**: each lane runs a 32-word window (its own bank + its neighbour's) of a 64-word memory
+- **Relocatable programs**: each lane runs a 32-word window (its own bank + its neighbour's) of a 48-word memory
 - **Open-drain pads** through PINDIRS + PADCTL inversion (I2C, 1-Wire, SMBus)
 - **Host-forced instructions**, 8 shared IRQ flags, fractional clock dividers, 2-deep FIFOs per lane
 
